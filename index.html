@@ -165,7 +165,7 @@
   <div class="modal-backdrop" id="resultModal">
     <div class="modal-card">
       <div class="modal-title" id="resTitle">주행 완료!</div>
-      <div class="modal-desc" id="resSub">원형 정밀도와 무게가 반영된 기록입니다.</div>
+      <div class="modal-desc" id="resSub">원형 정밀도·무게중심·질량이 반영된 기록입니다.</div>
       <div class="result-grid">
         <div class="result-cell"><div class="k">이번 비거리</div><div class="v" id="resDist">0.0m</div></div>
         <div class="result-cell"><div class="k">최고 속도</div><div class="v" id="resSpeed">0.0m/s</div></div>
@@ -247,7 +247,7 @@
       const slideRun = 1650, slideDrop = 780;
       const valleyRun = 420;
       const rampRun = 480, rampLift = 260;
-      const groundEnd = 15000;
+      const groundEnd = 18000;
 
       const n1 = 140;
       for (let i = 0; i <= n1; i++) {
@@ -261,7 +261,7 @@
       const n2 = 40;
       for (let i = 1; i <= n2; i++) {
         const t = i / n2;
-        const dip = Math.sin(t * Math.PI) * 28;
+        const dip = Math.sin(t * Math.PI) * 26;
         pts.push({ x: afterSlideX + t * valleyRun, y: baseY + dip, zone: 'flat' });
       }
 
@@ -305,28 +305,80 @@
       return { y: track.groundY, slope: 0, zone: 'ground' };
     }
 
+    // 3중 정밀도(반지름 균일성 + 16방위 각도 커버리지 + 닫힘도) & 무게중심 균형도 산출
     function computeShapeMetrics(strokes) {
       const allPts = strokes.flat();
-      if (allPts.length < 8) return null;
-      let cx = 0, cy = 0;
-      for (const p of allPts) { cx += p.x; cy += p.y; }
-      cx /= allPts.length; cy /= allPts.length;
+      if (allPts.length < 10) return null;
+
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const p of allPts) {
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+      }
+      const boxCx = (minX + maxX) * 0.5;
+      const boxCy = (minY + maxY) * 0.5;
 
       let totalLen = 0;
+      let comX = 0, comY = 0;
       for (const st of strokes) {
-        for (let i = 1; i < st.length; i++) totalLen += Math.hypot(st[i].x - st[i - 1].x, st[i].y - st[i - 1].y);
+        for (let i = 1; i < st.length; i++) {
+          const segLen = Math.hypot(st[i].x - st[i - 1].x, st[i].y - st[i - 1].y);
+          totalLen += segLen;
+          comX += ((st[i].x + st[i - 1].x) * 0.5) * segLen;
+          comY += ((st[i].y + st[i - 1].y) * 0.5) * segLen;
+        }
       }
-      if (totalLen < 55) return null;
-      const mass = Math.max(1.5, Math.min(45, 2.0 + totalLen * 0.012));
+      if (totalLen < 65) return null;
+      comX /= totalLen;
+      comY /= totalLen;
 
-      const radii = allPts.map(p => Math.hypot(p.x - cx, p.y - cy));
+      const mass = Math.max(2.0, Math.min(48, 2.0 + totalLen * 0.013));
+      const radii = allPts.map(p => Math.hypot(p.x - boxCx, p.y - boxCy));
       const meanR = radii.reduce((a, b) => a + b, 0) / radii.length || 24;
-      const radius = Math.max(18, Math.min(64, meanR));
-      const variance = radii.reduce((acc, r) => acc + Math.pow((r - meanR) / Math.max(1, meanR), 2), 0) / radii.length;
-      const roundness = Math.max(15, Math.min(100, Math.round(100 - variance * 180)));
+      const radius = Math.max(18, Math.min(62, meanR));
 
-      const relStrokes = strokes.map(st => st.map(p => ({ x: p.x - cx, y: p.y - cy })));
-      return { cx, cy, mass, radius, roundness, relStrokes };
+      // 1) 반지름 표준편차
+      const stdR = Math.sqrt(radii.reduce((acc, r) => acc + Math.pow(r - meanR, 2), 0) / radii.length);
+      const radialScore = Math.max(0, Math.min(1, 1 - (stdR / Math.max(1, meanR)) * 2.3));
+
+      // 2) 16방위 각도 커버리지
+      const sectors = new Array(16).fill(false);
+      for (const p of allPts) {
+        const ang = Math.atan2(p.y - boxCy, p.x - boxCx);
+        const idx = Math.floor(((ang + Math.PI) / (Math.PI * 2)) * 16) % 16;
+        sectors[idx] = true;
+      }
+      const coverageScore = sectors.filter(Boolean).length / 16;
+
+      // 3) 시작점-끝점 닫힘도
+      const firstPt = allPts[0];
+      const lastPt = allPts[allPts.length - 1];
+      const gap = Math.hypot(lastPt.x - firstPt.x, lastPt.y - firstPt.y);
+      const closureScore = Math.max(0, Math.min(1, 1 - gap / Math.max(1, meanR * 1.45)));
+
+      // 4) 무게중심 균형도 (기하 중심과 질량 중심의 일치)
+      const comEcc = Math.hypot(comX - boxCx, comY - boxCy) / Math.max(1, meanR);
+      const balanceScore = Math.max(0.2, Math.min(1, 1 - comEcc * 1.4));
+
+      const rawRound = radialScore * 0.48 + coverageScore * 0.32 + closureScore * 0.20;
+      const roundness = Math.max(12, Math.min(99, Math.round(Math.pow(rawRound, 1.15) * 100)));
+
+      // 전체 물리 품질 계수 (0.15 ~ 1.0)
+      const quality = Math.max(0.15, Math.min(1.0, (roundness / 100) * 0.72 + balanceScore * 0.28));
+
+      const relStrokes = strokes.map(st => st.map(p => ({ x: p.x - boxCx, y: p.y - boxCy })));
+      return {
+        cx: boxCx,
+        cy: boxCy,
+        mass,
+        radius,
+        roundness,
+        balanceScore,
+        quality,
+        relStrokes
+      };
     }
 
     let phase = 'drawing';
@@ -338,7 +390,7 @@
     let trail = [];
     let runStats = { maxSpeed: 0, maxAlt: 0, distMeters: 0 };
     let stopTimer = 0;
-    let cam = { x: 0, y: 0, zoom: 1 };
+    let cam = { x: 0, y: 0, zoom: 0.72 };
 
     function getDrawZone() {
       const size = Math.min(250, Math.max(190, Math.min(viewW * 0.62, viewH * 0.34)));
@@ -447,7 +499,7 @@
       document.getElementById('hintPill').textContent = `질주 중! (${m.mass.toFixed(1)}kg · 정밀도 ${m.roundness}%)`;
 
       const startSurf = getTrackSurfaceAt(track.startX + 40);
-      const startSpeed = 175;
+      const startSpeed = 185 + m.quality * 65;
       ball = {
         x: track.startX + 40,
         y: startSurf.y - m.radius,
@@ -458,17 +510,22 @@
         radius: m.radius,
         mass: m.mass,
         roundness: m.roundness,
+        balanceScore: m.balanceScore,
+        quality: m.quality,
         relStrokes: m.relStrokes,
         kickerUsed: false,
         hasLaunched: false,
+        landedOnGrass: false,
+        grassRollTime: 0,
         grounded: true
       };
       trail = [{ x: ball.x, y: ball.y }];
       stopTimer = 0;
       runStats = { maxSpeed: 0, maxAlt: 0, distMeters: 0 };
-      cam.x = viewW * 0.35 - ball.x;
-      cam.y = viewH * 0.5 - ball.y;
-      cam.zoom = 0.85;
+
+      cam.zoom = 0.72;
+      cam.x = viewW * 0.34 - ball.x * cam.zoom;
+      cam.y = viewH * 0.56 - ball.y * cam.zoom;
     }
 
     function finishRun() {
@@ -501,74 +558,108 @@
       const h = clampedDt / subSteps;
 
       for (let s = 0; s < subSteps; s++) {
+        // 1) 이미 잔디에 착지해 구르는 상태: 회전과 전진이 1:1 결합되어 시원하게 데굴데굴 구르다 감속
+        if (ball.landedOnGrass) {
+          ball.grassRollTime += h;
+          ball.y = track.groundY - ball.radius * 0.92;
+          ball.vy = 0;
+
+          // 정밀도·무게중심 균형도(quality)가 높을수록 구름 저항이 작아 훨씬 길고 경쾌하게 구름
+          const dampingPerSec = 0.42 + (1 - ball.quality) * 1.45;
+          const linearDecel = 95 + (1 - ball.quality) * 320;
+          ball.vx = Math.max(0, ball.vx * Math.exp(-dampingPerSec * h) - linearDecel * h);
+          ball.x += ball.vx * h;
+
+          // 선속도와 각속도 1:1 구름 동기화
+          ball.omega = ball.vx / Math.max(14, ball.radius);
+          ball.angle += ball.omega * h;
+          continue;
+        }
+
+        // 2) 슬라이드 및 공중 포물선 비행 구간
         ball.vy += GRAVITY * h;
         ball.x += ball.vx * h;
         ball.y += ball.vy * h;
+
         if (ball.x < track.startX) {
           ball.x = track.startX;
-          ball.vx = Math.max(120, Math.abs(ball.vx));
+          ball.vx = Math.max(140, Math.abs(ball.vx));
         }
 
-        const surf = getTrackSurfaceAt(ball.x);
-        const theta = Math.atan(surf.slope);
-        const tx = Math.cos(theta);
-        const ty = Math.sin(theta);
-        const unx = Math.sin(theta);
-        const uny = -Math.cos(theta);
-
-        const bottomY = ball.y + ball.radius * 0.92;
-        const penetration = bottomY - surf.y;
-
-        if (penetration > 0 && ball.y < surf.y + 90) {
-          ball.y -= penetration;
+        // 점프대 통과 후 잔디 바닥 착지 판정
+        if (ball.x >= track.launchX && ball.y + ball.radius * 0.92 >= track.groundY) {
+          ball.y = track.groundY - ball.radius * 0.92;
+          ball.landedOnGrass = true;
           ball.grounded = true;
-          if (surf.zone === 'ramp') ball.hasLaunched = true;
+          ball.vy = 0;
+          // 착지 시 도형 완성도에 따라 수평 구름 에너지 보존 (잘 그린 원일수록 에너지 손실이 적음)
+          const landingKeep = 0.78 + ball.quality * 0.24;
+          ball.vx = Math.max(120, ball.vx * landingKeep);
+          ball.omega = ball.vx / Math.max(14, ball.radius);
+          continue;
+        }
 
-          const vn = ball.vx * unx + ball.vy * uny;
-          if (vn < 0) {
-            // 잔디 착지 시 튕김을 줄이고 구름으로 전환
-            const restitution = surf.zone === 'ground' ? 0.06 : 0.02;
-            ball.vx -= (1 + restitution) * vn * unx;
-            ball.vy -= (1 + restitution) * vn * uny;
-          }
+        // 슬라이드 / 평지 / 점프대 트랙 접촉 구간
+        if (ball.x <= track.launchX) {
+          const surf = getTrackSurfaceAt(ball.x);
+          const theta = Math.atan(surf.slope);
+          const tx = Math.cos(theta);
+          const ty = Math.sin(theta);
+          const unx = Math.sin(theta);
+          const uny = -Math.cos(theta);
 
-          let vt = ball.vx * tx + ball.vy * ty;
-          const roughnessFactor = 1 + (100 - ball.roundness) * 0.02;
-          const massAccel = Math.min(1.28, 0.88 + ball.mass * 0.01);
+          const bottomY = ball.y + ball.radius * 0.92;
+          const penetration = bottomY - surf.y;
 
-          if (surf.zone === 'slide') {
-            vt = Math.max(130, vt + Math.sin(theta) * GRAVITY * 0.96 * massAccel * h);
-            vt *= Math.pow(0.9985, roughnessFactor);
-          } else if (surf.zone === 'flat') {
-            vt = Math.max(100, vt * Math.pow(0.9975, roughnessFactor));
-          } else if (surf.zone === 'ramp') {
-            vt = Math.max(120, vt + Math.sin(theta) * GRAVITY * 0.68 * h);
-            vt *= Math.pow(0.9985, roughnessFactor);
+          if (penetration > 0 && ball.y < surf.y + 90) {
+            ball.y -= penetration;
+            ball.grounded = true;
+            if (surf.zone === 'ramp') ball.hasLaunched = true;
+
+            const vn = ball.vx * unx + ball.vy * uny;
+            if (vn < 0) {
+              ball.vx -= 1.02 * vn * unx;
+              ball.vy -= 1.02 * vn * uny;
+            }
+
+            let vt = ball.vx * tx + ball.vy * ty;
+            // 원형 정밀도 + 무게중심 균형 + 질량이 좋을수록 슬라이드 추진력이 강함
+            const qualityBoost = 0.85 + ball.quality * 0.45;
+            const massBoost = 0.90 + Math.min(0.28, ball.mass * 0.006);
+            const dragLoss = 1 - (1 - ball.quality) * 0.0022;
+
+            if (surf.zone === 'slide') {
+              vt = Math.max(150, vt + Math.sin(theta) * GRAVITY * 1.08 * qualityBoost * massBoost * h);
+              vt *= dragLoss;
+            } else if (surf.zone === 'flat') {
+              vt = Math.max(130, vt * dragLoss);
+            } else if (surf.zone === 'ramp') {
+              vt = Math.max(150, vt + Math.sin(theta) * GRAVITY * 0.72 * h);
+              vt *= dragLoss;
+            }
+
+            const remainVn = Math.max(0, ball.vx * unx + ball.vy * uny);
+            ball.vx = tx * vt + unx * remainVn;
+            ball.vy = ty * vt + uny * remainVn;
+            ball.omega = vt / Math.max(14, ball.radius);
           } else {
-            // 잔디 구름 마찰 대폭 강화: 미끄러짐 대신 구르며 빠르게 감속
-            const rollingFriction = Math.pow(0.76, roughnessFactor);
-            const decel = (520 + ball.mass * 8) * (0.85 + (100 - ball.roundness) * 0.006);
-            vt = Math.max(0, vt * rollingFriction - decel * h);
+            ball.grounded = false;
           }
-
-          const remainVn = Math.max(0, ball.vx * unx + ball.vy * uny);
-          ball.vx = tx * vt + unx * remainVn;
-          ball.vy = ty * vt + uny * remainVn;
-          // 지면에서는 실제 구름 속도에 맞춰 각속도 감쇠
-          const rollOmega = vt / Math.max(14, ball.radius);
-          ball.omega = surf.zone === 'ground' ? rollOmega * 0.85 : rollOmega;
         } else {
           ball.grounded = false;
         }
 
         ball.angle += ball.omega * h;
 
-        if (!ball.kickerUsed && ball.x >= track.launchX - 8) {
+        // 점프대 끝 이탈 시 완성도에 비례해 시원하게 도약
+        if (!ball.kickerUsed && ball.x >= track.launchX - 6) {
           ball.kickerUsed = true;
           ball.hasLaunched = true;
-          const speed = Math.max(Math.hypot(ball.vx, ball.vy), 520);
-          const launchSpeed = speed * 1.02;
-          const angleRad = (-38 * Math.PI) / 180;
+          const baseSpeed = Math.max(Math.hypot(ball.vx, ball.vy), 540);
+          const launchBoost = 0.92 + ball.quality * 0.36;
+          const launchSpeed = baseSpeed * launchBoost;
+          const angleDeg = -34 - ball.quality * 8;
+          const angleRad = (angleDeg * Math.PI) / 180;
           ball.vx = Math.cos(angleRad) * launchSpeed;
           ball.vy = Math.sin(angleRad) * launchSpeed;
           ball.omega = launchSpeed / Math.max(14, ball.radius);
@@ -584,22 +675,24 @@
 
       if (trail.length === 0 || Math.hypot(ball.x - trail[trail.length - 1].x, ball.y - trail[trail.length - 1].y) > 12) {
         trail.push({ x: ball.x, y: ball.y });
-        if (trail.length > 140) trail.shift();
+        if (trail.length > 160) trail.shift();
       }
 
       document.getElementById('hudDist').textContent = runStats.distMeters.toFixed(1) + 'm';
 
-      const speedPx = Math.hypot(ball.vx, ball.vy);
-      if (speedPx < 35 || (ball.hasLaunched && ball.grounded && speedPx < 140)) {
+      // 정지 판정: 착지 후 속도가 충분히 줄거나 최대 구름 시간(4.8초) 도달 시 정지
+      if (ball.landedOnGrass && (ball.vx <= 18 || ball.grassRollTime >= 4.8)) {
         stopTimer += clampedDt;
       } else {
         stopTimer = 0;
       }
-      if (stopTimer >= 0.18 || ball.x > track.pts[track.pts.length - 1].x - 60) {
+
+      if (stopTimer >= 0.25 || ball.x > track.pts[track.pts.length - 1].x - 60) {
         finishRun();
       }
     }
 
+    // 모든 주행 구간에서 공의 중심을 화면 기준점에 일관되게 고정 추적
     function updateCamera() {
       if (phase === 'drawing') {
         cam.zoom = 0.72;
@@ -608,12 +701,13 @@
         return;
       }
       if (!ball) return;
-      const targetZoom = Math.max(0.32, Math.min(0.85, 720 / Math.max(820, Math.hypot(ball.vx, ball.vy) * 1.25)));
-      cam.zoom += (targetZoom - cam.zoom) * 0.08;
-      const targetX = viewW * 0.35 - ball.x * cam.zoom;
-      const targetY = viewH * 0.52 - ball.y * cam.zoom;
-      cam.x += (targetX - cam.x) * 0.12;
-      cam.y += (targetY - cam.y) * 0.12;
+
+      const altitudePx = Math.max(0, track.groundY - ball.y);
+      const targetZoom = Math.max(0.46, Math.min(0.76, 0.76 - (altitudePx / 1500) * 0.30));
+      cam.zoom += (targetZoom - cam.zoom) * 0.06;
+
+      cam.x = viewW * 0.34 - ball.x * cam.zoom;
+      cam.y = viewH * 0.56 - ball.y * cam.zoom;
     }
 
     function drawBackground() {
@@ -632,7 +726,7 @@
       ctx.scale(cam.zoom, cam.zoom);
 
       ctx.fillStyle = '#22c55e';
-      ctx.fillRect(track.launchX, track.groundY, 16000, 2000);
+      ctx.fillRect(track.launchX, track.groundY, 19000, 2000);
 
       ctx.strokeStyle = '#94a3b8';
       ctx.lineWidth = 4;
@@ -656,7 +750,7 @@
 
       ctx.fillStyle = '#0f172a';
       ctx.font = 'bold 16px sans-serif';
-      for (let m = 20; m <= 400; m += 20) {
+      for (let m = 20; m <= 650; m += 20) {
         const mx = track.startX + m * PIXELS_PER_METER;
         const sy = getTrackSurfaceAt(mx).y;
         ctx.fillText(m + 'm', mx - 14, sy - 14);
@@ -666,7 +760,7 @@
         ctx.beginPath();
         ctx.moveTo(trail[0].x, trail[0].y);
         for (let i = 1; i < trail.length; i++) ctx.lineTo(trail[i].x, trail[i].y);
-        ctx.strokeStyle = 'rgba(79, 70, 229, 0.45)';
+        ctx.strokeStyle = 'rgba(79, 70, 229, 0.42)';
         ctx.lineWidth = 5;
         ctx.stroke();
       }
@@ -677,7 +771,7 @@
         ctx.rotate(ball.angle);
 
         const r = Math.max(14, ball.radius * 0.72);
-        ctx.strokeStyle = 'rgba(67, 56, 202, 0.28)';
+        ctx.strokeStyle = 'rgba(67, 56, 202, 0.30)';
         ctx.lineWidth = 2;
         for (let k = 0; k < 4; k++) {
           const a = (k * Math.PI) / 2;
