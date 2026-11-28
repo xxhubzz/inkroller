@@ -20,40 +20,57 @@
     .stats-row {
       display: flex; gap: 6px; background: rgba(255,255,255,0.92); backdrop-filter: blur(8px);
       padding: 6px 10px; border-radius: 12px; box-shadow: 0 4px 14px rgba(0,0,0,0.14); pointer-events: auto;
+      flex-shrink: 0;
     }
-    .stat-box { min-width: 54px; }
+    .stat-box { min-width: 48px; }
     .stat-label { font-size: 10px; color: #64748b; font-weight: 700; }
-    .stat-val { font-size: 14px; font-weight: 800; color: #0f172a; }
+    .stat-val { font-size: 13px; font-weight: 800; color: #0f172a; }
     .stat-val.accent { color: #2563eb; }
-    .top-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: auto; }
+    .top-actions {
+      display: flex; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: auto;
+      min-width: 0;
+    }
     .btn-row { display: flex; gap: 6px; }
     .chip-btn {
       border: none; border-radius: 10px; padding: 7px 10px; font-size: 12px; font-weight: 800;
-      cursor: pointer; box-shadow: 0 3px 10px rgba(0,0,0,0.15); transition: transform 0.1s;
+      cursor: pointer; box-shadow: 0 3px 10px rgba(0,0,0,0.15); transition: transform 0.1s; white-space: nowrap;
     }
     .chip-btn:active { transform: scale(0.96); }
     .btn-reset { background: #ffffff; color: #1e293b; border: 1px solid #cbd5e1; }
     .btn-rank { background: linear-gradient(135deg, #f59e0b, #ea580c); color: #fff; }
     .leaderboard-panel {
-      width: 240px; max-height: 56vh; overflow-y: auto;
-      background: rgba(255,255,255,0.96); backdrop-filter: blur(10px);
-      border-radius: 14px; padding: 10px; box-shadow: 0 8px 24px rgba(0,0,0,0.22);
+      width: min(264px, calc(100vw - 20px)); max-height: 54vh; overflow-y: auto;
+      background: rgba(255,255,255,0.97); backdrop-filter: blur(12px);
+      border-radius: 14px; padding: 12px; box-shadow: 0 10px 28px rgba(0,0,0,0.24);
+      border: 1px solid rgba(15,23,42,0.08);
       display: none; pointer-events: auto;
     }
     .leaderboard-panel.open { display: block; }
-    .lb-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 12px; font-weight: 800; color: #0f172a; }
-    .lb-room-code { background: #fef3c7; color: #b45309; padding: 2px 6px; border-radius: 6px; font-size: 11px; }
-    .lb-sub { font-size: 10px; color: #64748b; margin-bottom: 8px; }
-    .lb-btns { display: flex; gap: 4px; margin-bottom: 8px; }
-    .lb-mini-btn {
-      flex: 1; border: none; border-radius: 8px; padding: 6px 6px; font-size: 11px; font-weight: 700;
-      cursor: pointer; background: #eff6ff; color: #1d4ed8;
+    .lb-header {
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+      margin-bottom: 6px; font-size: 13px; font-weight: 900; color: #0f172a;
     }
-    .lb-mini-btn.gray { background: #f1f5f9; color: #334155; }
-    .lb-list { display: flex; flex-direction: column; gap: 4px; }
+    .lb-header-right { display: flex; align-items: center; gap: 6px; }
+    .lb-room-code {
+      background: #fef3c7; color: #b45309; padding: 2px 7px; border-radius: 6px;
+      font-size: 11px; font-weight: 800; white-space: nowrap;
+    }
+    .lb-close-btn {
+      border: none; background: #f1f5f9; color: #475569; border-radius: 6px;
+      width: 22px; height: 22px; font-size: 12px; font-weight: 800; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .lb-sub { font-size: 11px; color: #64748b; margin-bottom: 8px; line-height: 1.35; }
+    .lb-btns { display: flex; gap: 6px; margin-bottom: 10px; }
+    .lb-mini-btn {
+      flex: 1; border: none; border-radius: 9px; padding: 7px 8px; font-size: 11px; font-weight: 800;
+      cursor: pointer; background: #2563eb; color: #ffffff; white-space: nowrap;
+    }
+    .lb-mini-btn.gray { background: #e2e8f0; color: #1e293b; }
+    .lb-list { display: flex; flex-direction: column; gap: 5px; }
     .lb-item {
       display: flex; justify-content: space-between; align-items: center;
-      background: #f8fafc; padding: 6px 8px; border-radius: 8px; font-size: 12px;
+      background: #f8fafc; padding: 7px 9px; border-radius: 9px; font-size: 12px; color: #0f172a;
     }
     .lb-item.me { background: #dbeafe; font-weight: 800; }
     .bottom-bar {
@@ -62,16 +79,9 @@
       pointer-events: none;
     }
     .hint-pill {
-      background: rgba(15,23,42,0.78); color: #f8fafc; font-size: 12px; font-weight: 600;
-      padding: 6px 12px; border-radius: 999px; text-align: center;
+      background: rgba(15,23,42,0.82); color: #f8fafc; font-size: 12px; font-weight: 600;
+      padding: 7px 14px; border-radius: 999px; text-align: center;
     }
-    .launch-btn {
-      pointer-events: auto; width: 100%; border: none; border-radius: 14px; padding: 13px 18px;
-      font-size: 15px; font-weight: 900; color: #fff;
-      background: linear-gradient(135deg, #2563eb, #4f46e5);
-      box-shadow: 0 8px 20px rgba(37,99,235,0.4); cursor: pointer;
-    }
-    .launch-btn:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(15,23,42,0.65); z-index: 40;
       display: none; align-items: center; justify-content: center; padding: 16px;
@@ -98,7 +108,7 @@
       font-size: 14px; margin-bottom: 12px; outline: none;
     }
     .toast {
-      position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%); z-index: 60;
+      position: fixed; bottom: 72px; left: 50%; transform: translateX(-50%); z-index: 60;
       background: rgba(15,23,42,0.92); color: #fff; padding: 8px 14px; border-radius: 10px;
       font-size: 12px; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity 0.2s;
     }
@@ -133,7 +143,10 @@
       <div class="leaderboard-panel" id="lbPanel">
         <div class="lb-header">
           <span>실시간 랭킹</span>
-          <span class="lb-room-code" id="lbRoomCode">방 없음</span>
+          <div class="lb-header-right">
+            <span class="lb-room-code" id="lbRoomCode">방 없음</span>
+            <button class="lb-close-btn" id="btnCloseLb" aria-label="순위 닫기">✕</button>
+          </div>
         </div>
         <div class="lb-sub" id="lbModeText">방을 만들거나 초대 링크로 입장하세요</div>
         <div class="lb-btns">
@@ -146,8 +159,7 @@
   </div>
 
   <div class="bottom-bar">
-    <div class="hint-pill" id="hintPill">점선 네모 안에 원을 그리세요 (덧그리기 가능)</div>
-    <button class="launch-btn" id="btnLaunch" disabled>🚀 출발하기</button>
+    <div class="hint-pill" id="hintPill">점선 네모 안에 원을 그리고 손을 떼면 바로 출발!</div>
   </div>
 
   <div class="modal-backdrop" id="resultModal">
@@ -295,7 +307,7 @@
 
     function computeShapeMetrics(strokes) {
       const allPts = strokes.flat();
-      if (allPts.length < 6) return null;
+      if (allPts.length < 8) return null;
       let cx = 0, cy = 0;
       for (const p of allPts) { cx += p.x; cy += p.y; }
       cx /= allPts.length; cy /= allPts.length;
@@ -304,6 +316,7 @@
       for (const st of strokes) {
         for (let i = 1; i < st.length; i++) totalLen += Math.hypot(st[i].x - st[i - 1].x, st[i].y - st[i - 1].y);
       }
+      if (totalLen < 55) return null;
       const mass = Math.max(1.5, Math.min(45, 2.0 + totalLen * 0.012));
 
       const radii = allPts.map(p => Math.hypot(p.x - cx, p.y - cy));
@@ -346,7 +359,6 @@
       document.getElementById('hudDist').textContent = (ball ? runStats.distMeters : 0).toFixed(1) + 'm';
       const m = computeShapeMetrics(strokes);
       document.getElementById('hudMass').textContent = (m ? m.mass : 0).toFixed(1) + 'kg';
-      document.getElementById('btnLaunch').disabled = !(phase === 'drawing' && m !== null);
     }
 
     function showToast(msg) {
@@ -367,7 +379,7 @@
       stopTimer = 0;
       runStats = { maxSpeed: 0, maxAlt: 0, distMeters: 0 };
       document.getElementById('resultModal').classList.remove('open');
-      document.getElementById('hintPill').textContent = '점선 네모 안에 원을 그리세요 (덧그리기 가능)';
+      document.getElementById('hintPill').textContent = '점선 네모 안에 원을 그리고 손을 떼면 바로 출발!';
       updateHud();
     }
 
@@ -410,24 +422,29 @@
       if (activePointerId !== null) {
         try { canvas.releasePointerCapture(activePointerId); } catch (_) {}
       }
+      const wasDrawing = phase === 'drawing' && activePointerId !== null;
       activePointerId = null;
       currentStroke = null;
-      const m = computeShapeMetrics(strokes);
-      if (m) {
-        document.getElementById('hintPill').textContent = `무게 ${m.mass.toFixed(1)}kg · 정밀도 ${m.roundness}% — 출발하기를 누르세요!`;
-      }
       updateHud();
+      if (wasDrawing) {
+        const m = computeShapeMetrics(strokes);
+        if (m) {
+          launchBall(m);
+        } else {
+          strokes = [];
+          document.getElementById('hintPill').textContent = '원을 조금 더 크게 한 바퀴 그려주세요!';
+        }
+      }
     }
 
     canvas.addEventListener('pointerup', endPointer);
     canvas.addEventListener('pointercancel', endPointer);
 
-    function launchBall() {
-      const m = computeShapeMetrics(strokes);
+    function launchBall(precomputedMetrics) {
+      const m = precomputedMetrics || computeShapeMetrics(strokes);
       if (!m || phase !== 'drawing') return;
       phase = 'running';
-      document.getElementById('btnLaunch').disabled = true;
-      document.getElementById('hintPill').textContent = '질주 중! 점프대에서 하늘로 도약합니다!';
+      document.getElementById('hintPill').textContent = `질주 중! (${m.mass.toFixed(1)}kg · 정밀도 ${m.roundness}%)`;
 
       const startSurf = getTrackSurfaceAt(track.startX + 40);
       const startSpeed = 175;
@@ -457,6 +474,11 @@
     function finishRun() {
       if (phase !== 'running') return;
       phase = 'finished';
+      if (ball) {
+        ball.vx = 0;
+        ball.vy = 0;
+        ball.omega = 0;
+      }
       const finalDist = Number(runStats.distMeters.toFixed(1));
       if (finalDist > bestDistMeters) {
         bestDistMeters = finalDist;
@@ -504,13 +526,13 @@
 
           const vn = ball.vx * unx + ball.vy * uny;
           if (vn < 0) {
-            const restitution = surf.zone === 'ground' ? 0.14 : 0.02;
+            const restitution = surf.zone === 'ground' ? 0.08 : 0.02;
             ball.vx -= (1 + restitution) * vn * unx;
             ball.vy -= (1 + restitution) * vn * uny;
           }
 
           let vt = ball.vx * tx + ball.vy * ty;
-          const roughnessFactor = 1 + (100 - ball.roundness) * 0.014;
+          const roughnessFactor = 1 + (100 - ball.roundness) * 0.015;
           const massAccel = Math.min(1.28, 0.88 + ball.mass * 0.01);
 
           if (surf.zone === 'slide') {
@@ -519,13 +541,12 @@
           } else if (surf.zone === 'flat') {
             vt = Math.max(100, vt * Math.pow(0.9975, roughnessFactor));
           } else if (surf.zone === 'ramp') {
-            // 점프대 상승 중 갑작스런 감속이나 튕김 없이 부드럽게 관성 유지
             vt = Math.max(120, vt + Math.sin(theta) * GRAVITY * 0.68 * h);
             vt *= Math.pow(0.9985, roughnessFactor);
           } else {
-            // 잔디 착지 후 자연스러운 구름 감속
-            const rollGrip = Math.pow(0.942, roughnessFactor);
-            vt = Math.max(0, vt * rollGrip - 42 * h);
+            // 잔디 착지 후 빠른 구름 감속
+            const rollGrip = Math.pow(0.875, roughnessFactor);
+            vt = Math.max(0, vt * rollGrip - 220 * h);
           }
 
           const remainVn = Math.max(0, ball.vx * unx + ball.vy * uny);
@@ -538,7 +559,6 @@
 
         ball.angle += ball.omega * h;
 
-        // 점프대 끝 이탈 시 현재 속도를 자연스럽게 이어받아 포물선 도약
         if (!ball.kickerUsed && ball.x >= track.launchX - 8) {
           ball.kickerUsed = true;
           ball.hasLaunched = true;
@@ -566,17 +586,12 @@
       document.getElementById('hudDist').textContent = runStats.distMeters.toFixed(1) + 'm';
 
       const speedPx = Math.hypot(ball.vx, ball.vy);
-      if (speedPx < 24 || (ball.hasLaunched && ball.grounded && speedPx < 48)) {
+      if (speedPx < 30 || (ball.hasLaunched && ball.grounded && speedPx < 105)) {
         stopTimer += clampedDt;
       } else {
         stopTimer = 0;
       }
-      if (stopTimer >= 0.35 || ball.x > track.pts[track.pts.length - 1].x - 60) {
-        if (ball.grounded) {
-          ball.vx *= 0.82;
-          ball.vy = 0;
-          ball.omega *= 0.8;
-        }
+      if (stopTimer >= 0.22 || ball.x > track.pts[track.pts.length - 1].x - 60) {
         finishRun();
       }
     }
@@ -798,9 +813,11 @@
 
     document.getElementById('btnResetTop').addEventListener('click', resetGame);
     document.getElementById('btnAgainModal').addEventListener('click', resetGame);
-    document.getElementById('btnLaunch').addEventListener('click', launchBall);
     document.getElementById('btnToggleLb').addEventListener('click', () => {
       document.getElementById('lbPanel').classList.toggle('open');
+    });
+    document.getElementById('btnCloseLb').addEventListener('click', () => {
+      document.getElementById('lbPanel').classList.remove('open');
     });
     document.getElementById('btnCreateRoom').addEventListener('click', () => {
       const code = Math.random().toString(36).substring(2, 6).toUpperCase();
