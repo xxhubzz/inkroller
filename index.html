@@ -526,13 +526,14 @@
 
           const vn = ball.vx * unx + ball.vy * uny;
           if (vn < 0) {
-            const restitution = surf.zone === 'ground' ? 0.08 : 0.02;
+            // 잔디 착지 시 튕김을 줄이고 구름으로 전환
+            const restitution = surf.zone === 'ground' ? 0.06 : 0.02;
             ball.vx -= (1 + restitution) * vn * unx;
             ball.vy -= (1 + restitution) * vn * uny;
           }
 
           let vt = ball.vx * tx + ball.vy * ty;
-          const roughnessFactor = 1 + (100 - ball.roundness) * 0.015;
+          const roughnessFactor = 1 + (100 - ball.roundness) * 0.02;
           const massAccel = Math.min(1.28, 0.88 + ball.mass * 0.01);
 
           if (surf.zone === 'slide') {
@@ -544,15 +545,18 @@
             vt = Math.max(120, vt + Math.sin(theta) * GRAVITY * 0.68 * h);
             vt *= Math.pow(0.9985, roughnessFactor);
           } else {
-            // 잔디 착지 후 빠른 구름 감속
-            const rollGrip = Math.pow(0.875, roughnessFactor);
-            vt = Math.max(0, vt * rollGrip - 220 * h);
+            // 잔디 구름 마찰 대폭 강화: 미끄러짐 대신 구르며 빠르게 감속
+            const rollingFriction = Math.pow(0.76, roughnessFactor);
+            const decel = (520 + ball.mass * 8) * (0.85 + (100 - ball.roundness) * 0.006);
+            vt = Math.max(0, vt * rollingFriction - decel * h);
           }
 
           const remainVn = Math.max(0, ball.vx * unx + ball.vy * uny);
           ball.vx = tx * vt + unx * remainVn;
           ball.vy = ty * vt + uny * remainVn;
-          ball.omega = vt / Math.max(14, ball.radius);
+          // 지면에서는 실제 구름 속도에 맞춰 각속도 감쇠
+          const rollOmega = vt / Math.max(14, ball.radius);
+          ball.omega = surf.zone === 'ground' ? rollOmega * 0.85 : rollOmega;
         } else {
           ball.grounded = false;
         }
@@ -586,12 +590,12 @@
       document.getElementById('hudDist').textContent = runStats.distMeters.toFixed(1) + 'm';
 
       const speedPx = Math.hypot(ball.vx, ball.vy);
-      if (speedPx < 30 || (ball.hasLaunched && ball.grounded && speedPx < 105)) {
+      if (speedPx < 35 || (ball.hasLaunched && ball.grounded && speedPx < 140)) {
         stopTimer += clampedDt;
       } else {
         stopTimer = 0;
       }
-      if (stopTimer >= 0.22 || ball.x > track.pts[track.pts.length - 1].x - 60) {
+      if (stopTimer >= 0.18 || ball.x > track.pts[track.pts.length - 1].x - 60) {
         finishRun();
       }
     }
