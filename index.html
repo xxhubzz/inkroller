@@ -229,7 +229,6 @@
       return t * t * (3 - 2 * t);
     }
 
-    // 매끄럽게 이어지는 곡선 슬라이드 + 완만한 골짜기 + 둥근 점프대
     function buildTrack() {
       const pts = [];
       const startX = 140, startY = 300;
@@ -431,7 +430,7 @@
       document.getElementById('hintPill').textContent = '질주 중! 점프대에서 하늘로 도약합니다!';
 
       const startSurf = getTrackSurfaceAt(track.startX + 40);
-      const startSpeed = 170;
+      const startSpeed = 175;
       ball = {
         x: track.startX + 40,
         y: startSurf.y - m.radius,
@@ -505,25 +504,28 @@
 
           const vn = ball.vx * unx + ball.vy * uny;
           if (vn < 0) {
-            const restitution = surf.zone === 'ground' ? 0.25 : 0.02;
+            const restitution = surf.zone === 'ground' ? 0.14 : 0.02;
             ball.vx -= (1 + restitution) * vn * unx;
             ball.vy -= (1 + restitution) * vn * uny;
           }
 
           let vt = ball.vx * tx + ball.vy * ty;
-          const roughnessFactor = 1 + (100 - ball.roundness) * 0.012;
-          const massAccel = Math.min(1.3, 0.85 + ball.mass * 0.012);
+          const roughnessFactor = 1 + (100 - ball.roundness) * 0.014;
+          const massAccel = Math.min(1.28, 0.88 + ball.mass * 0.01);
 
           if (surf.zone === 'slide') {
-            vt = Math.max(130, vt + Math.sin(theta) * GRAVITY * 0.95 * massAccel * h);
-            vt *= Math.pow(0.998, roughnessFactor);
+            vt = Math.max(130, vt + Math.sin(theta) * GRAVITY * 0.96 * massAccel * h);
+            vt *= Math.pow(0.9985, roughnessFactor);
           } else if (surf.zone === 'flat') {
-            vt = Math.max(110, vt * Math.pow(0.997, roughnessFactor));
+            vt = Math.max(100, vt * Math.pow(0.9975, roughnessFactor));
           } else if (surf.zone === 'ramp') {
-            vt = Math.max(110, vt + Math.sin(theta) * GRAVITY * 0.75 * h);
-            vt *= Math.pow(0.997, roughnessFactor);
+            // 점프대 상승 중 갑작스런 감속이나 튕김 없이 부드럽게 관성 유지
+            vt = Math.max(120, vt + Math.sin(theta) * GRAVITY * 0.68 * h);
+            vt *= Math.pow(0.9985, roughnessFactor);
           } else {
-            vt = Math.max(0, vt * Math.pow(0.972, roughnessFactor));
+            // 잔디 착지 후 자연스러운 구름 감속
+            const rollGrip = Math.pow(0.942, roughnessFactor);
+            vt = Math.max(0, vt * rollGrip - 42 * h);
           }
 
           const remainVn = Math.max(0, ball.vx * unx + ball.vy * uny);
@@ -536,15 +538,16 @@
 
         ball.angle += ball.omega * h;
 
-        if (!ball.kickerUsed && ball.x >= track.launchX - 18) {
+        // 점프대 끝 이탈 시 현재 속도를 자연스럽게 이어받아 포물선 도약
+        if (!ball.kickerUsed && ball.x >= track.launchX - 8) {
           ball.kickerUsed = true;
           ball.hasLaunched = true;
-          const speed = Math.hypot(ball.vx, ball.vy);
-          const launchSpeed = Math.max(speed * 1.06, 660);
-          const angleRad = (-42 * Math.PI) / 180;
+          const speed = Math.max(Math.hypot(ball.vx, ball.vy), 520);
+          const launchSpeed = speed * 1.02;
+          const angleRad = (-38 * Math.PI) / 180;
           ball.vx = Math.cos(angleRad) * launchSpeed;
           ball.vy = Math.sin(angleRad) * launchSpeed;
-          ball.omega = 14;
+          ball.omega = launchSpeed / Math.max(14, ball.radius);
         }
       }
 
@@ -563,12 +566,17 @@
       document.getElementById('hudDist').textContent = runStats.distMeters.toFixed(1) + 'm';
 
       const speedPx = Math.hypot(ball.vx, ball.vy);
-      if (speedPx < 14 || (ball.hasLaunched && ball.grounded && speedPx < 36)) {
+      if (speedPx < 24 || (ball.hasLaunched && ball.grounded && speedPx < 48)) {
         stopTimer += clampedDt;
       } else {
         stopTimer = 0;
       }
-      if (stopTimer >= 0.45 || ball.x > track.pts[track.pts.length - 1].x - 60) {
+      if (stopTimer >= 0.35 || ball.x > track.pts[track.pts.length - 1].x - 60) {
+        if (ball.grounded) {
+          ball.vx *= 0.82;
+          ball.vy = 0;
+          ball.omega *= 0.8;
+        }
         finishRun();
       }
     }
@@ -616,7 +624,6 @@
         ctx.stroke();
       }
 
-      // 연속 스플라인 트랙 렌더링
       ctx.lineWidth = 11;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
@@ -650,7 +657,6 @@
         ctx.translate(ball.x, ball.y);
         ctx.rotate(ball.angle);
 
-        // 회전이 잘 보이도록 바퀴 스포크/마커 표시
         const r = Math.max(14, ball.radius * 0.72);
         ctx.strokeStyle = 'rgba(67, 56, 202, 0.28)';
         ctx.lineWidth = 2;
