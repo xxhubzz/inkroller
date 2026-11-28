@@ -2,19 +2,19 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>잉크 롤러 점프 - 멀티플레이 랭킹 대전</title>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
   <style>
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
     html, body {
-      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      margin: 0; padding: 0; width: 100%; height: 100%; height: 100dvh; overflow: hidden;
       background: #0f172a; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
     }
-    #gameCanvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+    #gameCanvas { display: block; width: 100vw; height: 100%; height: 100dvh; touch-action: none; }
     .hud-top {
-      position: fixed; top: 10px; left: 10px; right: 10px; z-index: 20;
+      position: fixed; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px; z-index: 20;
       display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; pointer-events: none;
     }
     .stats-row {
@@ -57,7 +57,7 @@
     }
     .lb-item.me { background: #dbeafe; font-weight: 800; }
     .bottom-bar {
-      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 20;
+      position: fixed; bottom: max(16px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 20;
       display: flex; flex-direction: column; align-items: center; gap: 8px; width: calc(100% - 24px); max-width: 420px;
       pointer-events: none;
     }
@@ -206,43 +206,62 @@
     const PIXELS_PER_METER = 24;
     const GRAVITY = 980;
 
+    let viewW = window.innerWidth;
+    let viewH = window.innerHeight;
+
     function resize() {
+      const rect = canvas.getBoundingClientRect();
+      viewW = Math.max(1, rect.width || window.innerWidth);
+      viewH = Math.max(1, rect.height || window.innerHeight);
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.floor(window.innerWidth * dpr);
-      canvas.height = Math.floor(window.innerHeight * dpr);
+      canvas.width = Math.round(viewW * dpr);
+      canvas.height = Math.round(viewH * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
     window.addEventListener('resize', resize);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', resize);
+      window.visualViewport.addEventListener('scroll', resize);
+    }
     resize();
 
+    function smoothstep(t) {
+      return t * t * (3 - 2 * t);
+    }
+
+    // 매끄럽게 이어지는 곡선 슬라이드 + 완만한 골짜기 + 둥근 점프대
     function buildTrack() {
       const pts = [];
-      const startX = 140, startY = 320;
-      const slideRun = 1550, slideDrop = 760;
-      const flatRun = 380;
-      const rampRun = 420, rampLift = 270;
-      const groundEnd = 14000;
+      const startX = 140, startY = 300;
+      const slideRun = 1650, slideDrop = 780;
+      const valleyRun = 420;
+      const rampRun = 480, rampLift = 260;
+      const groundEnd = 15000;
 
-      const n1 = 110;
+      const n1 = 140;
       for (let i = 0; i <= n1; i++) {
         const t = i / n1;
-        const ease = 1 - Math.cos(t * Math.PI * 0.5);
-        pts.push({ x: startX + t * slideRun, y: startY + Math.pow(ease, 0.85) * slideDrop, zone: 'slide' });
+        const curve = smoothstep(Math.pow(t, 0.92));
+        pts.push({ x: startX + t * slideRun, y: startY + curve * slideDrop, zone: 'slide' });
       }
+
       const baseY = startY + slideDrop;
       const afterSlideX = startX + slideRun;
-      const n2 = 24;
+      const n2 = 40;
       for (let i = 1; i <= n2; i++) {
         const t = i / n2;
-        pts.push({ x: afterSlideX + t * flatRun, y: baseY, zone: 'flat' });
+        const dip = Math.sin(t * Math.PI) * 28;
+        pts.push({ x: afterSlideX + t * valleyRun, y: baseY + dip, zone: 'flat' });
       }
-      const rampStartX = afterSlideX + flatRun;
-      const n3 = 36;
+
+      const rampStartX = afterSlideX + valleyRun;
+      const n3 = 50;
       for (let i = 1; i <= n3; i++) {
         const t = i / n3;
-        const smoothUp = Math.pow(t, 1.45);
+        const smoothUp = smoothstep(t);
         pts.push({ x: rampStartX + t * rampRun, y: baseY - smoothUp * rampLift, zone: 'ramp' });
       }
+
       const launchX = rampStartX + rampRun;
       const launchY = baseY - rampLift;
       const groundY = baseY + 120;
@@ -255,14 +274,21 @@
 
     function getTrackSurfaceAt(x) {
       const p = track.pts;
-      if (x <= p[0].x) return { y: p[0].y, slope: 0.45, zone: 'slide' };
+      if (x <= p[0].x) return { y: p[0].y, slope: 0.35, zone: 'slide' };
       for (let i = 0; i < p.length - 1; i++) {
         if (x >= p[i].x && x <= p[i + 1].x) {
-          const span = Math.max(1e-5, p[i + 1].x - p[i].x);
-          const t = (x - p[i].x) / span;
-          const y = p[i].y + (p[i + 1].y - p[i].y) * t;
-          const slope = (p[i + 1].y - p[i].y) / span;
-          return { y, slope, zone: p[i].zone };
+          const prev = p[Math.max(0, i - 1)];
+          const curr = p[i];
+          const next = p[Math.min(p.length - 1, i + 1)];
+          const after = p[Math.min(p.length - 1, i + 2)];
+          const span = Math.max(1e-5, next.x - curr.x);
+          const t = (x - curr.x) / span;
+          const y = curr.y + (next.y - curr.y) * t;
+          const s0 = (curr.y - prev.y) / Math.max(1e-5, curr.x - prev.x);
+          const s1 = (next.y - curr.y) / span;
+          const s2 = (after.y - next.y) / Math.max(1e-5, after.x - next.x);
+          const slope = (s0 * 0.2 + s1 * 0.6 + s2 * 0.2);
+          return { y, slope, zone: curr.zone };
         }
       }
       return { y: track.groundY, slope: 0, zone: 'ground' };
@@ -294,7 +320,7 @@
     let phase = 'drawing';
     let strokes = [];
     let currentStroke = null;
-    let isPointerDown = false;
+    let activePointerId = null;
     let ball = null;
     let bestDistMeters = Number(localStorage.getItem('ink_roller_best') || 0);
     let trail = [];
@@ -303,9 +329,8 @@
     let cam = { x: 0, y: 0, zoom: 1 };
 
     function getDrawZone() {
-      const w = window.innerWidth, h = window.innerHeight;
-      const size = Math.min(250, Math.max(190, Math.min(w * 0.62, h * 0.34)));
-      return { x: w * 0.5 - size * 0.5, y: h * 0.48 - size * 0.5, w: size, h: size };
+      const size = Math.min(250, Math.max(190, Math.min(viewW * 0.62, viewH * 0.34)));
+      return { x: viewW * 0.5 - size * 0.5, y: viewH * 0.48 - size * 0.5, w: size, h: size };
     }
 
     function clampToDrawZone(pt) {
@@ -337,7 +362,7 @@
       phase = 'drawing';
       strokes = [];
       currentStroke = null;
-      isPointerDown = false;
+      activePointerId = null;
       ball = null;
       trail = [];
       stopTimer = 0;
@@ -349,15 +374,22 @@
 
     function getCanvasPos(e) {
       const rect = canvas.getBoundingClientRect();
-      return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      const scaleX = viewW / Math.max(1, rect.width);
+      const scaleY = viewH / Math.max(1, rect.height);
+      return {
+        x: (e.clientX - rect.left) * scaleX,
+        y: (e.clientY - rect.top) * scaleY
+      };
     }
 
     canvas.addEventListener('pointerdown', (e) => {
       if (phase !== 'drawing') return;
+      if (activePointerId !== null && activePointerId !== e.pointerId) return;
       const raw = getCanvasPos(e);
       const dz = getDrawZone();
-      if (raw.x < dz.x - 20 || raw.x > dz.x + dz.w + 20 || raw.y < dz.y - 20 || raw.y > dz.y + dz.h + 20) return;
-      isPointerDown = true;
+      if (raw.x < dz.x - 24 || raw.x > dz.x + dz.w + 24 || raw.y < dz.y - 24 || raw.y > dz.y + dz.h + 24) return;
+      activePointerId = e.pointerId;
+      try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
       const pt = clampToDrawZone(raw);
       currentStroke = [pt];
       strokes.push(currentStroke);
@@ -365,25 +397,31 @@
     });
 
     canvas.addEventListener('pointermove', (e) => {
-      if (phase !== 'drawing' || !isPointerDown || !currentStroke) return;
+      if (phase !== 'drawing' || activePointerId !== e.pointerId || !currentStroke) return;
       const pt = clampToDrawZone(getCanvasPos(e));
       const last = currentStroke[currentStroke.length - 1];
-      if (Math.hypot(pt.x - last.x, pt.y - last.y) >= 3) {
+      if (Math.hypot(pt.x - last.x, pt.y - last.y) >= 2.5) {
         currentStroke.push(pt);
         updateHud();
       }
     });
 
-    window.addEventListener('pointerup', () => {
-      if (!isPointerDown) return;
-      isPointerDown = false;
+    function endPointer(e) {
+      if (activePointerId !== null && e && e.pointerId !== undefined && e.pointerId !== activePointerId) return;
+      if (activePointerId !== null) {
+        try { canvas.releasePointerCapture(activePointerId); } catch (_) {}
+      }
+      activePointerId = null;
       currentStroke = null;
       const m = computeShapeMetrics(strokes);
       if (m) {
         document.getElementById('hintPill').textContent = `무게 ${m.mass.toFixed(1)}kg · 정밀도 ${m.roundness}% — 출발하기를 누르세요!`;
       }
       updateHud();
-    });
+    }
+
+    canvas.addEventListener('pointerup', endPointer);
+    canvas.addEventListener('pointercancel', endPointer);
 
     function launchBall() {
       const m = computeShapeMetrics(strokes);
@@ -393,13 +431,14 @@
       document.getElementById('hintPill').textContent = '질주 중! 점프대에서 하늘로 도약합니다!';
 
       const startSurf = getTrackSurfaceAt(track.startX + 40);
+      const startSpeed = 170;
       ball = {
         x: track.startX + 40,
         y: startSurf.y - m.radius,
-        vx: 160,
-        vy: 0,
+        vx: startSpeed,
+        vy: startSpeed * startSurf.slope,
         angle: 0,
-        omega: 3.0,
+        omega: startSpeed / Math.max(14, m.radius),
         radius: m.radius,
         mass: m.mass,
         roundness: m.roundness,
@@ -411,8 +450,8 @@
       trail = [{ x: ball.x, y: ball.y }];
       stopTimer = 0;
       runStats = { maxSpeed: 0, maxAlt: 0, distMeters: 0 };
-      cam.x = window.innerWidth * 0.35 - ball.x;
-      cam.y = window.innerHeight * 0.5 - ball.y;
+      cam.x = viewW * 0.35 - ball.x;
+      cam.y = viewH * 0.5 - ball.y;
       cam.zoom = 0.85;
     }
 
@@ -448,7 +487,6 @@
           ball.x = track.startX;
           ball.vx = Math.max(120, Math.abs(ball.vx));
         }
-        ball.angle += ball.omega * h;
 
         const surf = getTrackSurfaceAt(ball.x);
         const theta = Math.atan(surf.slope);
@@ -496,6 +534,8 @@
           ball.grounded = false;
         }
 
+        ball.angle += ball.omega * h;
+
         if (!ball.kickerUsed && ball.x >= track.launchX - 18) {
           ball.kickerUsed = true;
           ball.hasLaunched = true;
@@ -504,6 +544,7 @@
           const angleRad = (-42 * Math.PI) / 180;
           ball.vx = Math.cos(angleRad) * launchSpeed;
           ball.vy = Math.sin(angleRad) * launchSpeed;
+          ball.omega = 14;
         }
       }
 
@@ -533,30 +574,28 @@
     }
 
     function updateCamera() {
-      const w = window.innerWidth, h = window.innerHeight;
       if (phase === 'drawing') {
         cam.zoom = 0.72;
-        cam.x = w * 0.25 - track.startX * cam.zoom;
-        cam.y = h * 0.56 - track.startY * cam.zoom;
+        cam.x = viewW * 0.25 - track.startX * cam.zoom;
+        cam.y = viewH * 0.56 - track.startY * cam.zoom;
         return;
       }
       if (!ball) return;
       const targetZoom = Math.max(0.32, Math.min(0.85, 720 / Math.max(820, Math.hypot(ball.vx, ball.vy) * 1.25)));
       cam.zoom += (targetZoom - cam.zoom) * 0.08;
-      const targetX = w * 0.35 - ball.x * cam.zoom;
-      const targetY = h * 0.52 - ball.y * cam.zoom;
+      const targetX = viewW * 0.35 - ball.x * cam.zoom;
+      const targetY = viewH * 0.52 - ball.y * cam.zoom;
       cam.x += (targetX - cam.x) * 0.12;
       cam.y += (targetY - cam.y) * 0.12;
     }
 
     function drawBackground() {
-      const w = window.innerWidth, h = window.innerHeight;
-      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      const grad = ctx.createLinearGradient(0, 0, 0, viewH);
       grad.addColorStop(0, '#bae6fd');
       grad.addColorStop(0.65, '#e0f2fe');
       grad.addColorStop(1, '#dcfce7');
       ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, w, h);
+      ctx.fillRect(0, 0, viewW, viewH);
     }
 
     function drawTrackWorld() {
@@ -566,23 +605,25 @@
       ctx.scale(cam.zoom, cam.zoom);
 
       ctx.fillStyle = '#22c55e';
-      ctx.fillRect(track.launchX, track.groundY, 15000, 2000);
+      ctx.fillRect(track.launchX, track.groundY, 16000, 2000);
 
       ctx.strokeStyle = '#94a3b8';
       ctx.lineWidth = 4;
-      for (let i = 0; i < p.length - 2; i += 8) {
+      for (let i = 0; i < p.length - 2; i += 10) {
         ctx.beginPath();
         ctx.moveTo(p[i].x, p[i].y);
         ctx.lineTo(p[i].x, track.groundY + 400);
         ctx.stroke();
       }
 
+      // 연속 스플라인 트랙 렌더링
+      ctx.lineWidth = 11;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
       for (let i = 0; i < p.length - 1; i++) {
         ctx.beginPath();
         ctx.moveTo(p[i].x, p[i].y);
         ctx.lineTo(p[i + 1].x, p[i + 1].y);
-        ctx.lineWidth = 10;
-        ctx.lineCap = 'round';
         ctx.strokeStyle = p[i].zone === 'ramp' ? '#f97316' : (p[i].zone === 'ground' ? '#16a34a' : '#0284c7');
         ctx.stroke();
       }
@@ -608,6 +649,23 @@
         ctx.save();
         ctx.translate(ball.x, ball.y);
         ctx.rotate(ball.angle);
+
+        // 회전이 잘 보이도록 바퀴 스포크/마커 표시
+        const r = Math.max(14, ball.radius * 0.72);
+        ctx.strokeStyle = 'rgba(67, 56, 202, 0.28)';
+        ctx.lineWidth = 2;
+        for (let k = 0; k < 4; k++) {
+          const a = (k * Math.PI) / 2;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * r * 0.25, Math.sin(a) * r * 0.25);
+          ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(r * 0.55, 0, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+
         ctx.strokeStyle = '#4338ca';
         ctx.lineWidth = 5;
         ctx.lineCap = 'round';
